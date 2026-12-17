@@ -34,8 +34,12 @@ intentionally not committed.
 ## Requirements
 
 - Herdr app and Herdr core (`herdr-app` and `hc`)
-- An authenticated Sprite CLI (`sprite`)
-- Permission to list/create Sprites and use `sprite exec` in your organization
+- The latest [Fly CLI](https://fly.io/docs/flyctl/) (`fly`), including the
+  `fly sprites` commands
+- Fly authentication via `fly auth login`, or a Sprites API token in
+  `SPRITE_TOKEN`
+- Permission to list/create Sprites and use `fly sprites exec` in your
+  organization
 - A Herdr core version supported by `hc machine add --install`
 
 The mods currently contain machine-specific defaults near the top of each
@@ -43,11 +47,11 @@ The mods currently contain machine-specific defaults near the top of each
 
 ```js
 const ORG = "jay-miller-980-sprites-2";
-const SPRITE = "/home/kjaymiller/.local/bin/sprite";
+const FLY = "/home/kjaymiller/.local/share/mise/installs/flyctl/latest/fly";
 const HC = "/home/kjaymiller/.local/bin/hc";
 ```
 
-Change these before installing on another machine. `SPRITE` and `HC` can be
+Change these before installing on another machine. `FLY` and `HC` can be
 command names if both executables are on the environment PATH used by Herdr.
 
 ## Install
@@ -90,13 +94,15 @@ To enable the **New Sprite Space** keyboard shortcut, merge
 
 ## How it works
 
-The mods are intentionally thin glue around two CLIs:
+The mods are intentionally thin glue around the Fly CLI and Herdr core. They
+use the current `fly sprites` command surface, not the legacy standalone
+`sprite` command:
 
 ```sh
-sprite create -o <org> --skip-console --label env:herdr <name>
-sprite list -o <org> --json
+fly sprites create -o <org> --skip-console --label env:herdr <name>
+fly sprites list -o <org> --json
 hc machine add --name <name> \
-  --via 'sprite exec -o <org> -s <name> --stdin -- sh -c' \
+  --via 'fly sprites exec -o <org> -s <name> --stdin -- sh -c' \
   --install --json
 ```
 

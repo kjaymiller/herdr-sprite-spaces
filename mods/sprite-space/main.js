@@ -3,7 +3,7 @@ import { v_flex } from "gpui-base";
 import { checking, exec, machines, notify, props, run, theme } from "herdr";
 
 const ORG = "jay-miller-980-sprites-2";
-const SPRITE = "/home/kjaymiller/.local/bin/sprite";
+const FLY = "/home/kjaymiller/.local/share/mise/installs/flyctl/latest/fly";
 const HC = "/home/kjaymiller/.local/bin/hc";
 
 function message(result) {
@@ -29,8 +29,8 @@ export default class SpriteSpace extends View {
         this.detail = `Creating ${name}…`;
         cx.notify();
         const created = await exec(
-          SPRITE,
-          ["create", "-o", ORG, "--skip-console", "--label", "env:herdr", name],
+          FLY,
+          ["sprites", "create", "-o", ORG, "--skip-console", "--label", "env:herdr", name],
           { timeout: 180000 },
         );
         if (created.code !== 0) throw new Error(message(created));
@@ -38,7 +38,7 @@ export default class SpriteSpace extends View {
         this.title = "Connecting Herdr to your Sprite";
         this.detail = "Installing herdr-core and opening a secure session…";
         cx.notify();
-        const via = `${SPRITE} exec -o ${ORG} -s ${name} --stdin -- sh -c`;
+        const via = `${FLY} sprites exec -o ${ORG} -s ${name} --stdin -- sh -c`;
         const machine = await exec(
           HC,
           ["machine", "add", "--name", name, "--via", via, "--install", "--json"],

@@ -3,7 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, exec, machines, notify, run, spaces, theme } from "herdr";
 
 const ORG = "jay-miller-980-sprites-2";
-const SPRITE = "/home/kjaymiller/.local/bin/sprite";
+const FLY = "/home/kjaymiller/.local/share/mise/installs/flyctl/latest/fly";
 const HC = "/home/kjaymiller/.local/bin/hc";
 
 const STATUS_ORDER = { running: 0, suspended: 1, cold: 2 };
@@ -36,7 +36,7 @@ export default class SpriteSpaces extends View {
     this.refreshing = true;
     cx.spawn(async (cx) => {
       try {
-        const result = await exec(SPRITE, ["list", "-o", ORG, "--json"], { timeout: 30000 });
+        const result = await exec(FLY, ["sprites", "list", "-o", ORG, "--json"], { timeout: 30000 });
         if (result.code !== 0) throw new Error(message(result));
         const data = JSON.parse(result.stdout || "{}");
         this.sprites = (data.sprites ?? []).slice().sort(byStatusThenName);
@@ -64,7 +64,7 @@ export default class SpriteSpaces extends View {
     cx.spawn(async (cx) => {
       try {
         if (!machines().some((machine) => machine.name === sprite.name)) {
-          const via = `${SPRITE} exec -o ${ORG} -s ${sprite.name} --stdin -- sh -c`;
+          const via = `${FLY} sprites exec -o ${ORG} -s ${sprite.name} --stdin -- sh -c`;
           const result = await exec(
             HC,
             ["machine", "add", "--name", sprite.name, "--via", via, "--install", "--json"],

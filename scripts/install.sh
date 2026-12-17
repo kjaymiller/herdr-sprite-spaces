@@ -24,7 +24,7 @@ done
 cat <<EOF
 
 Next steps:
-  1. Edit ORG, SPRITE, and HC in both installed main.js files if needed.
+  1. Edit ORG, FLY, and HC in both installed main.js files if needed.
   2. Add examples/layout-snippet.json to a personal layout, or copy
      layouts/fly.json to $app_home/layouts/fly.json.
   3. Merge examples/keys-snippet.json into $app_home/keys.json.
