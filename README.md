@@ -1,0 +1,118 @@
+# Herdr Sprite Spaces
+
+Native [Fly.io Sprite](https://sprites.dev)-backed spaces for the
+[Herdr](https://herdr.dev) app.
+
+This is the small custom bridge between Herdr and Sprites:
+
+- **Sprite Spaces** lists the Sprites in your organization in a Herdr sidebar.
+  Selecting one connects it as a Herdr machine and opens a native Herdr space
+  on that machine.
+- **New Sprite Space** creates a Sprite, installs/connects Herdr core, waits for
+  the machine to become ready, and opens a space there.
+
+It is complementary to the
+[`superfly/herdr-sprites-plugin`](https://github.com/superfly/herdr-sprites-plugin).
+That plugin runs a Sprite-backed coding agent in a local Herdr pane. These mods
+provide a different workflow: **the Sprite itself becomes a Herdr machine with
+native spaces, tabs, panes, and terminals**.
+
+## What is in this repo
+
+```text
+mods/sprite-space/       New Sprite Space dialog
+mods/sprite-spaces/      Fly Sprites sidebar
+layouts/fly.json         Optional Herdr layout containing the sidebar
+examples/                Layout and keybinding snippets
+scripts/install.sh       Copies the mods into a Herdr app home
+scripts/check.sh         Runs Herdr's mod checks
+```
+
+Herdr generates `gpui-kit.d.ts` and `jsconfig.json` inside mod folders. They are
+intentionally not committed.
+
+## Requirements
+
+- Herdr app and Herdr core (`herdr-app` and `hc`)
+- An authenticated Sprite CLI (`sprite`)
+- Permission to list/create Sprites and use `sprite exec` in your organization
+- A Herdr core version supported by `hc machine add --install`
+
+The mods currently contain machine-specific defaults near the top of each
+`main.js`:
+
+```js
+const ORG = "jay-miller-980-sprites-2";
+const SPRITE = "/home/kjaymiller/.local/bin/sprite";
+const HC = "/home/kjaymiller/.local/bin/hc";
+```
+
+Change these before installing on another machine. `SPRITE` and `HC` can be
+command names if both executables are on the environment PATH used by Herdr.
+
+## Install
+
+```sh
+git clone https://github.com/kjaymiller/herdr-sprite-spaces.git
+cd herdr-sprite-spaces
+./scripts/install.sh
+```
+
+The installer copies only `main.js` and `mod.json` for each mod into
+`${HERDR_APP_HOME:-~/.config/herdr-app}/mods/`. Existing files are backed up
+before replacement.
+
+To reproduce the complete example layout, copy `layouts/fly.json` into your
+Herdr app home's `layouts/` directory. Otherwise, add the block from
+`examples/layout-snippet.json` to an existing personal layout.
+
+To enable the **New Sprite Space** keyboard shortcut, merge
+`examples/keys-snippet.json` into your Herdr `keys.json`:
+
+```json
+{
+  "global": {
+    "ctrl-shift-n": {
+      "command": "mod.open",
+      "args": { "name": "sprite-space" }
+    }
+  }
+}
+```
+
+## Usage
+
+- Press **Ctrl-Shift-N** to create a Sprite and open a Herdr space on it.
+- Use the **Fly Sprites** sidebar to refresh and open existing Sprites.
+- A Sprite that already has a Herdr space is selected instead of duplicated.
+- A newly created Sprite is left intact if a later connection step fails, so it
+  can be inspected or retried.
+
+## How it works
+
+The mods are intentionally thin glue around two CLIs:
+
+```sh
+sprite create -o <org> --skip-console --label env:herdr <name>
+sprite list -o <org> --json
+hc machine add --name <name> \
+  --via 'sprite exec -o <org> -s <name> --stdin -- sh -c' \
+  --install --json
+```
+
+Once Herdr reports that the remote machine's layout is ready, the mod calls
+`space.new` with that machine. Herdr core and Sprites provide the persistent
+terminals and environment; these mods do not implement durability themselves.
+
+## Check
+
+```sh
+./scripts/check.sh
+```
+
+This runs `herdr-app check` against both mods. The checks load the mods without
+creating billable Sprites.
+
+## License
+
+MIT

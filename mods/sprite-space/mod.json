@@ -1,0 +1,16 @@
+{
+  "place": "none",
+  "title": "New Sprite Space",
+  "overlay": {
+    "kind": "dialog",
+    "width": 520
+  },
+  "palette": [
+    {
+      "title": "New Sprite Space",
+      "command": "mod.open",
+      "args": { "name": "sprite-space" },
+      "words": "fly sprite sandbox remote new space"
+    }
+  ]
+}

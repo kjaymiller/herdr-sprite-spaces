@@ -1,0 +1,11 @@
+{
+  "id": "fly-sprites",
+  "type": "block",
+  "content": {
+    "mod": "sprite-spaces"
+  },
+  "size": {
+    "weight": 1
+  },
+  "min": 90
+}

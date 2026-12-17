@@ -1,0 +1,10 @@
+{
+  "global": {
+    "ctrl-shift-n": {
+      "command": "mod.open",
+      "args": {
+        "name": "sprite-space"
+      }
+    }
+  }
+}
