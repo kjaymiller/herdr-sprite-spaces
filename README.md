@@ -88,9 +88,24 @@ To enable the **New Sprite Space** keyboard shortcut, merge
 
 - Press **Ctrl-Shift-N** to create a Sprite and open a Herdr space on it.
 - Use the **Fly Sprites** sidebar to refresh and open existing Sprites.
+- Click a Sprite row to open or select its Herdr space.
+- Click **⧉** to copy the Sprite's name to the clipboard.
+- Click **⑂** twice to fork a Sprite. The second click confirms creation of a
+  new billable Sprite. Forks copy the source filesystem checkpoint, config,
+  labels, and network policy.
+- Drop local files or folders onto a Sprite row to upload them to
+  `/home/sprite/herdr-drops/` in that Sprite.
 - A Sprite that already has a Herdr space is selected instead of duplicated.
 - A newly created Sprite is left intact if a later connection step fails, so it
   can be inspected or retried.
+
+### Drag-and-drop limits
+
+Herdr's mod API does not currently expose arbitrary draggable sidebar rows or
+custom drag payloads, so a Sprite row cannot be dragged into a space as a
+"Sprite object." It does support dropping external files onto a plain layout
+element, which is what the upload action uses. For Sprite-level operations,
+the panel uses buttons instead.
 
 ## How it works
 
@@ -101,6 +116,9 @@ use the current `fly sprites` command surface, not the legacy standalone
 ```sh
 fly sprites create -o <org> --skip-console --label env:herdr <name>
 fly sprites list -o <org> --json
+fly sprites fork <name> -o <org> --json
+fly sprites file push -o <org> -s <name> --parents --recursive \
+  <local-paths>... /home/sprite/herdr-drops/
 hc machine add --name <name> \
   --via 'fly sprites exec -o <org> -s <name> --stdin -- sh -c' \
   --install --json

@@ -22,8 +22,13 @@ export default class SpriteSpaces extends View {
     this.sprites = [];
     this.loading = true;
     this.refreshing = false;
+    this.refreshQueued = false;
     this.error = "";
     this.opening = {};
+    this.forking = {};
+    this.dropping = {};
+    this.copied = "";
+    this.forkArmed = "";
 
     if (!checking()) {
       this.refresh(cx);
@@ -32,7 +37,10 @@ export default class SpriteSpaces extends View {
   }
 
   refresh(cx) {
-    if (this.refreshing) return;
+    if (this.refreshing) {
+      this.refreshQueued = true;
+      return;
+    }
     this.refreshing = true;
     cx.spawn(async (cx) => {
       try {
@@ -47,6 +55,10 @@ export default class SpriteSpaces extends View {
         this.loading = false;
         this.refreshing = false;
         cx.notify();
+        if (this.refreshQueued) {
+          this.refreshQueued = false;
+          this.refresh(cx);
+        }
       }
     });
   }
@@ -94,6 +106,99 @@ export default class SpriteSpaces extends View {
     });
   }
 
+  copyName(sprite, cx) {
+    cx.write_to_clipboard(sprite.name);
+    this.copied = sprite.name;
+    cx.notify();
+  }
+
+  forkSprite(sprite, cx) {
+    if (this.forking[sprite.name]) return;
+
+    // Forking creates a billable Sprite, so require a second click.
+    if (this.forkArmed !== sprite.name) {
+      this.forkArmed = sprite.name;
+      cx.notify();
+      notify({
+        title: `Fork ${sprite.name}?`,
+        body: "Click the fork button again to create a copy.",
+        timeout: 8000,
+      });
+      return;
+    }
+
+    this.forkArmed = "";
+    this.forking[sprite.name] = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const result = await exec(
+          FLY,
+          ["sprites", "fork", sprite.name, "-o", ORG, "--json"],
+          { timeout: 300000 },
+        );
+        if (result.code !== 0) throw new Error(message(result));
+        notify({
+          title: `Forked ${sprite.name}`,
+          body: "The copy will appear in the Sprites list shortly.",
+          timeout: 10000,
+        });
+        this.refresh(cx);
+      } catch (error) {
+        notify({
+          title: `Couldn’t fork ${sprite.name}`,
+          body: `${error?.message ?? error}`,
+          level: "error",
+          timeout: 15000,
+        });
+      } finally {
+        delete this.forking[sprite.name];
+        cx.notify();
+      }
+    });
+  }
+
+  dropFiles(sprite, paths, cx) {
+    if (!paths?.length || this.dropping[sprite.name]) return;
+
+    const destination = "/home/sprite/herdr-drops/";
+    this.dropping[sprite.name] = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const result = await exec(
+          FLY,
+          [
+            "sprites", "file", "push",
+            "-o", ORG,
+            "-s", sprite.name,
+            "--parents",
+            "--recursive",
+            ...paths,
+            destination,
+          ],
+          { timeout: 300000 },
+        );
+        if (result.code !== 0) throw new Error(message(result));
+        notify({
+          title: `Copied to ${sprite.name}`,
+          body: `${paths.length} item${paths.length === 1 ? "" : "s"} → ${destination}`,
+          timeout: 10000,
+        });
+      } catch (error) {
+        notify({
+          title: `Couldn’t copy to ${sprite.name}`,
+          body: `${error?.message ?? error}`,
+          level: "error",
+          timeout: 15000,
+        });
+      } finally {
+        delete this.dropping[sprite.name];
+        cx.notify();
+      }
+    });
+  }
+
   button(t, id, label, glyph, action) {
     return h_flex()
       .id(id)
@@ -107,7 +212,10 @@ export default class SpriteSpaces extends View {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .cursor_pointer()
       .tooltip(label)
-      .on_click((_event, cx) => action(cx))
+      .on_click((_event, cx) => {
+        cx.stop_propagation();
+        action(cx);
+      })
       .child(glyph);
   }
 
@@ -123,6 +231,11 @@ export default class SpriteSpaces extends View {
     const rows = this.sprites.map((sprite) => {
       const current = open.find((space) => space.machine === sprite.name);
       const opening = Boolean(this.opening[sprite.name]);
+      const forking = Boolean(this.forking[sprite.name]);
+      const dropping = Boolean(this.dropping[sprite.name]);
+      const copied = this.copied === sprite.name;
+      const forkArmed = this.forkArmed === sprite.name;
+      const busy = opening || forking || dropping;
       const color = this.statusColor(t, sprite.status);
       return h_flex()
         .id(`fly-sprite-${sprite.name}`)
@@ -135,6 +248,7 @@ export default class SpriteSpaces extends View {
         .when(Boolean(current?.active), (el) => el.bg(t.selected))
         .hover((s) => s.bg(t.hover))
         .on_click((_event, cx) => this.openSprite(sprite, cx))
+        .on_drop((event, cx) => this.dropFiles(sprite, event.paths, cx))
         .child(div().size(6).rounded_full().flex_none().bg(color))
         .child(
           div()
@@ -146,11 +260,29 @@ export default class SpriteSpaces extends View {
             .child(sprite.name),
         )
         .child(
+          this.button(
+            t,
+            `fly-sprite-copy-${sprite.name}`,
+            copied ? "Copied" : "Copy Sprite name",
+            copied ? "✓" : "⧉",
+            (cx) => this.copyName(sprite, cx),
+          ),
+        )
+        .child(
+          this.button(
+            t,
+            `fly-sprite-fork-${sprite.name}`,
+            forkArmed ? "Click again to confirm fork" : "Fork Sprite",
+            forking ? "…" : forkArmed ? "?" : "⑂",
+            (cx) => this.forkSprite(sprite, cx),
+          ),
+        )
+        .child(
           div()
             .flex_none()
             .text_size(10)
-            .text_color(opening ? t.accent : color)
-            .child(opening ? "opening" : sprite.status),
+            .text_color(busy ? t.accent : color)
+            .child(opening ? "opening" : forking ? "forking" : dropping ? "copying" : sprite.status),
         );
     });
 
