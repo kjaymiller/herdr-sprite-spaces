@@ -95,6 +95,16 @@ To enable the **New Sprite Space** keyboard shortcut, merge
   labels, and network policy.
 - Drop local files or folders onto a Sprite row to upload them to
   `/home/sprite/herdr-drops/` in that Sprite.
+- Click **⋯** for lifecycle actions:
+  - **Start** starts a stopped, suspended, or cold Sprite.
+  - **Stop** gracefully stops a running Sprite.
+  - **Restart** stops and then starts it; the Fly CLI has no single `restart`
+    subcommand.
+  - **Delete** permanently destroys the Sprite and its checkpoints, then makes
+    a best-effort attempt to close its Herdr spaces and forget the machine.
+- Stop, Restart, and Delete require a second confirming click. Stop and
+  Restart interrupt running processes and disconnect Herdr terminals on that
+  Sprite. Delete cannot be undone.
 - A Sprite that already has a Herdr space is selected instead of duplicated.
 - A newly created Sprite is left intact if a later connection step fails, so it
   can be inspected or retried.
@@ -119,6 +129,9 @@ fly sprites list -o <org> --json
 fly sprites fork <name> -o <org> --json
 fly sprites file push -o <org> -s <name> --parents --recursive \
   <local-paths>... /home/sprite/herdr-drops/
+fly sprites start -o <org> -s <name> --json
+fly sprites stop -o <org> -s <name> --yes --json
+fly sprites destroy -o <org> -s <name> --yes --json
 hc machine add --name <name> \
   --via 'fly sprites exec -o <org> -s <name> --stdin -- sh -c' \
   --install --json

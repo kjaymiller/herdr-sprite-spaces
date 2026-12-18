@@ -27,8 +27,11 @@ export default class SpriteSpaces extends View {
     this.opening = {};
     this.forking = {};
     this.dropping = {};
+    this.lifecycle = {};
+    this.actions = {};
     this.copied = "";
     this.forkArmed = "";
+    this.confirmAction = "";
 
     if (!checking()) {
       this.refresh(cx);
@@ -199,6 +202,113 @@ export default class SpriteSpaces extends View {
     });
   }
 
+  async fly(args, timeout = 300000) {
+    const result = await exec(FLY, args, { timeout });
+    if (result.code !== 0) throw new Error(message(result));
+    return result;
+  }
+
+  toggleActions(sprite, cx) {
+    this.actions[sprite.name] = !this.actions[sprite.name];
+    this.confirmAction = "";
+    cx.notify();
+  }
+
+  lifecycleAction(sprite, action, cx) {
+    if (this.lifecycle[sprite.name]) return;
+
+    if (action !== "start") {
+      const key = `${action}:${sprite.name}`;
+      if (this.confirmAction !== key) {
+        this.confirmAction = key;
+        cx.notify();
+        const destroying = action === "destroy";
+        notify({
+          title: `${destroying ? "Delete" : action === "stop" ? "Stop" : "Restart"} ${sprite.name}?`,
+          body: destroying
+            ? "This permanently deletes the Sprite and its checkpoints. Click Delete again to confirm."
+            : "This interrupts running processes. Click the action again to confirm.",
+          level: destroying ? "warning" : "info",
+          timeout: 10000,
+        });
+        return;
+      }
+      this.confirmAction = "";
+    }
+
+    this.lifecycle[sprite.name] = action;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        if (action === "start") {
+          await this.fly(["sprites", "start", "-o", ORG, "-s", sprite.name, "--json"]);
+        } else if (action === "stop") {
+          await this.fly(["sprites", "stop", "-o", ORG, "-s", sprite.name, "--yes", "--json"]);
+        } else if (action === "restart") {
+          await this.fly(["sprites", "stop", "-o", ORG, "-s", sprite.name, "--yes", "--json"]);
+          await this.fly(["sprites", "start", "-o", ORG, "-s", sprite.name, "--json"]);
+        } else if (action === "destroy") {
+          await this.fly(["sprites", "destroy", "-o", ORG, "-s", sprite.name, "--yes", "--json"]);
+
+          // Best-effort Herdr cleanup after the Sprite is gone.
+          for (const space of spaces().filter((item) => item.machine === sprite.name)) {
+            try {
+              run("space.close", { id: space.id, confirmed: true });
+            } catch {
+              // The remote machine may already be unreachable.
+            }
+          }
+          if (machines().some((machine) => machine.name === sprite.name)) {
+            await exec(HC, ["machine", "rm", sprite.name, "--json"], { timeout: 30000 });
+          }
+        }
+
+        const past = {
+          start: "Started",
+          stop: "Stopped",
+          restart: "Restarted",
+          destroy: "Deleted",
+        };
+        notify({
+          title: `${past[action]} ${sprite.name}`,
+          timeout: 10000,
+        });
+        this.refresh(cx);
+      } catch (error) {
+        notify({
+          title: `Couldn’t ${action} ${sprite.name}`,
+          body: `${error?.message ?? error}`,
+          level: "error",
+          timeout: 15000,
+        });
+      } finally {
+        delete this.lifecycle[sprite.name];
+        cx.notify();
+      }
+    });
+  }
+
+  actionButton(t, id, label, action, danger = false) {
+    return div()
+      .id(id)
+      .h(24)
+      .px(8)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(5)
+      .bg(t.raised)
+      .text_size(11)
+      .text_color(danger ? t.blocked : t.foreground)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_event, cx) => {
+        cx.stop_propagation();
+        action(cx);
+      })
+      .child(label);
+  }
+
   button(t, id, label, glyph, action) {
     return h_flex()
       .id(id)
@@ -233,11 +343,21 @@ export default class SpriteSpaces extends View {
       const opening = Boolean(this.opening[sprite.name]);
       const forking = Boolean(this.forking[sprite.name]);
       const dropping = Boolean(this.dropping[sprite.name]);
+      const lifecycle = this.lifecycle[sprite.name] || "";
+      const lifecycleLabel = {
+        start: "starting",
+        stop: "stopping",
+        restart: "restarting",
+        destroy: "deleting",
+      }[lifecycle];
+      const expanded = Boolean(this.actions[sprite.name]);
       const copied = this.copied === sprite.name;
       const forkArmed = this.forkArmed === sprite.name;
-      const busy = opening || forking || dropping;
+      const busy = opening || forking || dropping || Boolean(lifecycle);
       const color = this.statusColor(t, sprite.status);
-      return h_flex()
+      const confirmKey = (action) => `${action}:${sprite.name}`;
+
+      const mainRow = h_flex()
         .id(`fly-sprite-${sprite.name}`)
         .h(28)
         .px(8)
@@ -278,11 +398,73 @@ export default class SpriteSpaces extends View {
           ),
         )
         .child(
+          this.button(
+            t,
+            `fly-sprite-actions-${sprite.name}`,
+            expanded ? "Hide Sprite actions" : "Sprite actions",
+            "⋯",
+            (cx) => this.toggleActions(sprite, cx),
+          ),
+        )
+        .child(
           div()
             .flex_none()
             .text_size(10)
             .text_color(busy ? t.accent : color)
-            .child(opening ? "opening" : forking ? "forking" : dropping ? "copying" : sprite.status),
+            .child(lifecycleLabel || (opening ? "opening" : forking ? "forking" : dropping ? "copying" : sprite.status)),
+        );
+
+      return v_flex()
+        .id(`fly-sprite-row-${sprite.name}`)
+        .gap(2)
+        .child(mainRow)
+        .when(expanded, (el) =>
+          el.child(
+            h_flex()
+              .pl(21)
+              .pr(8)
+              .pb(4)
+              .gap(4)
+              .when(sprite.status !== "running", (row) =>
+                row.child(
+                  this.actionButton(
+                    t,
+                    `fly-sprite-start-${sprite.name}`,
+                    "Start",
+                    (cx) => this.lifecycleAction(sprite, "start", cx),
+                  ),
+                ),
+              )
+              .when(sprite.status === "running", (row) =>
+                row.child(
+                  this.actionButton(
+                    t,
+                    `fly-sprite-stop-${sprite.name}`,
+                    this.confirmAction === confirmKey("stop") ? "Confirm stop" : "Stop",
+                    (cx) => this.lifecycleAction(sprite, "stop", cx),
+                  ),
+                ),
+              )
+              .when(sprite.status === "running", (row) =>
+                row.child(
+                  this.actionButton(
+                    t,
+                    `fly-sprite-restart-${sprite.name}`,
+                    this.confirmAction === confirmKey("restart") ? "Confirm restart" : "Restart",
+                    (cx) => this.lifecycleAction(sprite, "restart", cx),
+                  ),
+                ),
+              )
+              .child(
+                this.actionButton(
+                  t,
+                  `fly-sprite-destroy-${sprite.name}`,
+                  this.confirmAction === confirmKey("destroy") ? "Confirm delete" : "Delete",
+                  (cx) => this.lifecycleAction(sprite, "destroy", cx),
+                  true,
+                ),
+              ),
+          ),
         );
     });
 
