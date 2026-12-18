@@ -19,11 +19,16 @@ native spaces, tabs, panes, and terminals**.
 
 ## What is in this repo
 
+This repository is a Herdr **mod share**: a `mods/` folder, an optional
+`keys.json`, a `RECIPE.md` build brief, and a `preview.png`. It intentionally
+has no `layouts/` folder; add the panel to a personal layout yourself.
+
 ```text
 mods/sprite-space/       New Sprite Space dialog
 mods/sprite-spaces/      Fly Sprites sidebar
-layouts/fly.json         Optional Herdr layout containing the sidebar
-examples/                Layout and keybinding snippets
+keys.json                Optional Ctrl-Shift-N binding for the dialog
+RECIPE.md                Brief for rebuilding the mods from scratch
+preview.png              Screenshot of the Fly Sprites panel
 scripts/install.sh       Copies the mods into a Herdr app home
 scripts/check.sh         Runs Herdr's mod checks
 ```
@@ -66,12 +71,22 @@ The installer copies only `main.js` and `mod.json` for each mod into
 `${HERDR_APP_HOME:-~/.config/herdr-app}/mods/`. Existing files are backed up
 before replacement.
 
-To reproduce the complete example layout, copy `layouts/fly.json` into your
-Herdr app home's `layouts/` directory. Otherwise, add the block from
-`examples/layout-snippet.json` to an existing personal layout.
+The mods use `"place": "none"`, so installing them does not change your
+window. To add the sidebar, put this block in a personal layout (see
+`RECIPE.md` for sizing guidance):
 
-To enable the **New Sprite Space** keyboard shortcut, merge
-`examples/keys-snippet.json` into your Herdr `keys.json`:
+```json
+{
+  "id": "fly-sprites",
+  "type": "block",
+  "content": { "mod": "sprite-spaces" },
+  "size": { "weight": 1 },
+  "min": 90
+}
+```
+
+To enable the **New Sprite Space** keyboard shortcut, merge `keys.json` into
+your Herdr `keys.json`:
 
 ```json
 {
