@@ -1,40 +1,45 @@
 # Herdr Sprite Spaces
 
-Native [Fly.io Sprite](https://sprites.dev)-backed spaces for the
+Fly.io Sprite-backed **terminal sessions** for the
 [Herdr](https://herdr.dev) app.
 
-This is the small custom bridge between Herdr and Sprites:
+This mod share keeps Sprite sessions out of Herdr's Spaces area:
 
-- **Sprite Spaces** lists the Sprites in your organization in a Herdr sidebar.
-  Selecting one connects it as a Herdr machine and opens a native Herdr space
-  on that machine.
-- **New Sprite Space** creates a Sprite, installs/connects Herdr core, waits for
-  the machine to become ready, and opens a space there.
+- **Fly Sprites** lists the Sprites in your Fly organization. Expanding a
+  Sprite shows the terminal sessions running on that Sprite.
+- **New session** starts a persistent shell on the Sprite through
+  `herdr-core`. It does **not** create a Herdr space, tab, or pane.
+- Clicking a session opens it in a **Fly Sprites-owned terminal window**.
+  Closing that window leaves the session running; ending the session is an
+  explicit action.
+- **New Sprite Session** creates a Sprite, installs/connects Herdr Core, starts
+  its first shell session, and opens that session's window.
 
-It is complementary to the
-[`superfly/herdr-sprites-plugin`](https://github.com/superfly/herdr-sprites-plugin).
-That plugin runs a Sprite-backed coding agent in a local Herdr pane. These mods
-provide a different workflow: **the Sprite itself becomes a Herdr machine with
-native spaces, tabs, panes, and terminals**.
+The important distinction is that these are Herdr Core terminals, not Herdr
+spaces. They are visible to core APIs such as `hc ls` and the mod API's
+`terminals()`, but they do not appear in the Spaces sidebar and do not need
+space cleanup when a Sprite stops or is deleted.
+
+Sprite machines are added with `hc machine add --temp`. Herdr omits temporary
+machines from `machines()` and the Spaces sidebar, while still allowing their
+terminals to be listed and displayed. This is what keeps an empty "New space
+there" section from appearing for every Sprite you have opened.
 
 ## What is in this repo
 
-This repository is a Herdr **mod share**: a `mods/` folder, an optional
-`keys.json`, a `RECIPE.md` build brief, and a `preview.png`. It intentionally
-has no `layouts/` folder; add the panel to a personal layout yourself.
-
 ```text
-mods/sprite-space/       New Sprite Space dialog
-mods/sprite-spaces/      Fly Sprites sidebar
+mods/sprite-space/       New Sprite Session dialog
+mods/sprite-spaces/      Fly Sprites sidebar and session list
+mods/sprite-terminal/    Title bar for Fly Sprites terminal windows
 keys.json                Optional Ctrl-Shift-N binding for the dialog
-RECIPE.md                Brief for rebuilding the mods from scratch
-preview.png              Screenshot of the Fly Sprites panel
+RECIPE.md                Build brief for the mods
+preview.png              Screenshot
 scripts/install.sh       Copies the mods into a Herdr app home
 scripts/check.sh         Runs Herdr's mod checks
 ```
 
-Herdr generates `gpui-kit.d.ts` and `jsconfig.json` inside mod folders. They are
-intentionally not committed.
+Herdr generates `gpui-kit.d.ts` and `jsconfig.json` inside mod folders. They
+are intentionally not committed.
 
 ## Requirements
 
@@ -43,12 +48,10 @@ intentionally not committed.
   `fly sprites` commands
 - Fly authentication via `fly auth login`, or a Sprites API token in
   `SPRITE_TOKEN`
-- Permission to list/create Sprites and use `fly sprites exec` in your
-  organization
+- Permission to list/create/exec Sprites in your organization
 - A Herdr core version supported by `hc machine add --install`
 
-The mods currently contain machine-specific defaults near the top of each
-`main.js`:
+The mods contain machine-specific defaults near the top of each `main.js`:
 
 ```js
 const ORG = "jay-miller-980-sprites-2";
@@ -67,13 +70,12 @@ cd herdr-sprite-spaces
 ./scripts/install.sh
 ```
 
-The installer copies only `main.js` and `mod.json` for each mod into
+The installer copies `main.js` and `mod.json` for all three mods into
 `${HERDR_APP_HOME:-~/.config/herdr-app}/mods/`. Existing files are backed up
 before replacement.
 
 The mods use `"place": "none"`, so installing them does not change your
-window. To add the sidebar, put this block in a personal layout (see
-`RECIPE.md` for sizing guidance):
+window. To add the sidebar, put this block in a personal layout:
 
 ```json
 {
@@ -85,8 +87,8 @@ window. To add the sidebar, put this block in a personal layout (see
 }
 ```
 
-To enable the **New Sprite Space** keyboard shortcut, merge `keys.json` into
-your Herdr `keys.json`:
+To enable the **New Sprite Session** keyboard shortcut, merge `keys.json`
+into your Herdr `keys.json`:
 
 ```json
 {
@@ -99,44 +101,71 @@ your Herdr `keys.json`:
 }
 ```
 
+### One-time migration from Sprite Spaces
+
+Older versions of this project created a native Herdr space for each Sprite.
+This version never calls `space.new`. Existing spaces created by the old
+version are not deleted automatically; close them once from Herdr's Spaces
+sidebar. New sessions will not recreate them.
+
 ## Usage
 
-- Press **Ctrl-Shift-N** to create a Sprite and open a Herdr space on it.
-- Use the **Fly Sprites** sidebar to refresh and open existing Sprites.
-- Click a Sprite row to open or select its Herdr space.
-- Click **⧉** to copy the Sprite's name to the clipboard.
+- Click a Sprite with no sessions to connect it and start its first shell.
+- Click a Sprite with sessions to expand or collapse its session list.
+- Click **+ New session** under a Sprite to start another shell.
+- Click a session to open or replace its Fly Sprites terminal window.
+- Close the terminal window with its **×** title-bar button. The shell keeps
+  running.
+- Click the **×** on a session row, then confirm, to end that session.
+- Press **Ctrl-Shift-N** to create a new Sprite and open its first session.
+- Click **↗** to open a Sprite's web URL when it has one.
+- Click **⧉** to copy a Sprite name.
 - Click **⑂** twice to fork a Sprite. The second click confirms creation of a
-  new billable Sprite. Forks copy the source filesystem checkpoint, config,
-  labels, and network policy.
+  new billable Sprite.
 - Drop local files or folders onto a Sprite row to upload them to
-  `/home/sprite/herdr-drops/` in that Sprite.
-- Click **⋯** for lifecycle actions:
-  - **Start** starts a stopped, suspended, or cold Sprite.
-  - **Stop** gracefully stops a running Sprite.
-  - **Restart** stops and then starts it; the Fly CLI has no single `restart`
-    subcommand.
-  - **Delete** permanently destroys the Sprite and its checkpoints, then makes
-    a best-effort attempt to close its Herdr spaces and forget the machine.
-- Stop, Restart, and Delete require a second confirming click. Stop and
-  Restart interrupt running processes and disconnect Herdr terminals on that
-  Sprite. Delete cannot be undone.
-- A Sprite that already has a Herdr space is selected instead of duplicated.
-- A newly created Sprite is left intact if a later connection step fails, so it
-  can be inspected or retried.
+  `/home/sprite/herdr-drops/`.
+- Click **⋯** for Start, Stop, Restart, and Delete. Stop, Restart, and Delete
+  require a second confirming click.
 
-### Drag-and-drop limits
+Sessions are discovered from labels on Herdr Core terminals:
 
-Herdr's mod API does not currently expose arbitrary draggable sidebar rows or
-custom drag payloads, so a Sprite row cannot be dragged into a space as a
-"Sprite object." It does support dropping external files onto a plain layout
-element, which is what the upload action uses. For Sprite-level operations,
-the panel uses buttons instead.
+```text
+fly-sprites.sprite=<sprite name>
+fly-sprites.name=<session name>
+```
+
+That means the session list survives sidebar reloads and app restarts for as
+long as the terminals exist in Herdr Core. It also means the mods do not need
+a separate session database.
 
 ## How it works
 
-The mods are intentionally thin glue around the Fly CLI and Herdr core. They
-use the current `fly sprites` command surface, not the legacy standalone
-`sprite` command:
+For each new session, the mod runs the equivalent of:
+
+```sh
+hc run --on <sprite> --bg --json --keep --no-parent --no-notify \
+  --label fly-sprites.sprite=<sprite> \
+  --label fly-sprites.name=<name>
+```
+
+No command is supplied, so the Sprite user's shell starts. The terminal has
+no `herdr.space` or `herdr.tab` label, so Herdr does not adopt it into the
+spaces layout.
+
+The session window is a Herdr `kind: "window"` overlay whose layout contains
+a `sprite-terminal` title-bar block and a terminal block:
+
+```js
+{
+  type: "block",
+  content: { terminal: "<sprite>/<terminal-id>" }
+}
+```
+
+The window is only a view. Closing it does not end the terminal. Killing the
+terminal from the session list closes its window and removes the session.
+
+Sprite lifecycle operations still use the Fly CLI:
 
 ```sh
 fly sprites create -o <org> --skip-console --label env:herdr <name>
@@ -149,12 +178,8 @@ fly sprites stop -o <org> -s <name> --yes --json
 fly sprites destroy -o <org> -s <name> --yes --json
 hc machine add --name <name> \
   --via 'fly sprites exec -o <org> -s <name> --stdin -- sh -c' \
-  --install --json
+  --install --temp --json
 ```
-
-Once Herdr reports that the remote machine's layout is ready, the mod calls
-`space.new` with that machine. Herdr core and Sprites provide the persistent
-terminals and environment; these mods do not implement durability themselves.
 
 ## Check
 
@@ -162,8 +187,18 @@ terminals and environment; these mods do not implement durability themselves.
 ./scripts/check.sh
 ```
 
-This runs `herdr-app check` against both mods. The checks load the mods without
-creating billable Sprites.
+This runs `herdr-app check` against all three mods. The checks load the mods
+without creating billable Sprites.
+
+## Limits
+
+- A Herdr Core terminal is still a core terminal. Other mods using
+  `terminals()` or tools using `hc ls` can see it; "only in Fly Sprites"
+  refers to Herdr's Spaces UI and layout.
+- Session survival across Sprite stop/restart depends on the Sprite and
+  `herdr-core` lifecycle. The mod does not snapshot processes itself.
+- Terminal windows need the `sprite-terminal` mod installed. The install
+  script installs it alongside the other two.
 
 ## License
 

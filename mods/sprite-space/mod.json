@@ -1,16 +1,16 @@
 {
   "place": "none",
-  "title": "New Sprite Space",
+  "title": "New Sprite Session",
   "overlay": {
     "kind": "dialog",
     "width": 520
   },
   "palette": [
     {
-      "title": "New Sprite Space",
+      "title": "New Sprite Session",
       "command": "mod.open",
       "args": { "name": "sprite-space" },
-      "words": "fly sprite sandbox remote new space"
+      "words": "fly sprite sandbox remote terminal session"
     }
   ]
 }
